@@ -400,6 +400,12 @@ jobs:
           else
             echo "Log archive skipped."
           fi
+          if [ -d android/build/test-results ]; then
+            python3 .ci/test_failures.py android/build/test-results/testStandardDebugUnitTest android/build/test-results/testCompatDebugUnitTest > "$RUNNER_TEMP/unit-test-failures.txt" 2>/dev/null || true
+            if [ -s "$RUNNER_TEMP/unit-test-failures.txt" ] && bash .ci/upload-log.sh "$STAGING_REPO" "unit-test-failures.txt" "$RUNNER_TEMP/unit-test-failures.txt" >/dev/null 2>&1; then
+              echo "Failure summary archived."
+            fi
+          fi
 
   android-runtime:
     if: ${{ inputs.runtime }}
