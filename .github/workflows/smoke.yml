@@ -1,0 +1,419 @@
+name: Smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Source ref with smoke helper scripts
+        type: string
+        required: true
+        default: ci/release-1.0.0
+      version:
+        description: Released version to test (without v)
+        type: string
+        required: true
+        default: 1.0.0
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout source
+        shell: bash
+        env:
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+          SRC_DEPLOY_KEY: ${{ secrets.SRC_DEPLOY_KEY }}
+          TARGET_REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/checkout.log"
+          if ! {
+            mkdir -p "$HOME/.ssh" &&
+            printf '%s\n' "$SRC_DEPLOY_KEY" > "$HOME/.ssh/zm_ci_key" &&
+            chmod 600 "$HOME/.ssh/zm_ci_key" &&
+            ssh-keyscan github.com >> "$HOME/.ssh/known_hosts" 2>/dev/null &&
+            export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/zm_ci_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" &&
+            git init -q . &&
+            git remote add origin "git@github.com:${SRC_REPO}.git" &&
+            git fetch -q --depth 1 origin "$TARGET_REF" &&
+            git checkout -q FETCH_HEAD &&
+            git submodule update --init --recursive
+          } >"$LOG" 2>&1; then
+            rm -f "$HOME/.ssh/zm_ci_key"
+            echo "Checkout failed."
+            exit 1
+          fi
+          rm -f "$HOME/.ssh/zm_ci_key"
+          echo "Checkout done."
+      - name: Run smoke
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/smoke.log"
+          if bash .ci/smoke.sh release >"$LOG" 2>&1; then
+            echo "Release files smoke succeeded."
+          else
+            echo "Release files smoke failed."
+            exit 1
+          fi
+      - name: Archive log
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.STAGING_TOKEN }}
+          STAGING_REPO: ${{ secrets.STAGING_REPO }}
+        run: |
+          set -euo pipefail
+          if [ -f .ci/upload-log.sh ] && [ -s "$RUNNER_TEMP/smoke.log" ]; then
+            bash .ci/upload-log.sh "$STAGING_REPO" "smoke-release.log" "$RUNNER_TEMP/smoke.log" >/dev/null 2>&1 || true
+          fi
+
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout source
+        shell: bash
+        env:
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+          SRC_DEPLOY_KEY: ${{ secrets.SRC_DEPLOY_KEY }}
+          TARGET_REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/checkout.log"
+          if ! {
+            mkdir -p "$HOME/.ssh" &&
+            printf '%s\n' "$SRC_DEPLOY_KEY" > "$HOME/.ssh/zm_ci_key" &&
+            chmod 600 "$HOME/.ssh/zm_ci_key" &&
+            ssh-keyscan github.com >> "$HOME/.ssh/known_hosts" 2>/dev/null &&
+            export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/zm_ci_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" &&
+            git init -q . &&
+            git remote add origin "git@github.com:${SRC_REPO}.git" &&
+            git fetch -q --depth 1 origin "$TARGET_REF" &&
+            git checkout -q FETCH_HEAD &&
+            git submodule update --init --recursive
+          } >"$LOG" 2>&1; then
+            rm -f "$HOME/.ssh/zm_ci_key"
+            echo "Checkout failed."
+            exit 1
+          fi
+          rm -f "$HOME/.ssh/zm_ci_key"
+          echo "Checkout done."
+      - name: Run smoke
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/smoke.log"
+          if bash .ci/smoke.sh linux >"$LOG" 2>&1; then
+            echo "Linux smoke succeeded."
+          else
+            echo "Linux smoke failed."
+            exit 1
+          fi
+      - name: Archive log
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.STAGING_TOKEN }}
+          STAGING_REPO: ${{ secrets.STAGING_REPO }}
+        run: |
+          set -euo pipefail
+          if [ -f .ci/upload-log.sh ] && [ -s "$RUNNER_TEMP/smoke.log" ]; then
+            bash .ci/upload-log.sh "$STAGING_REPO" "smoke-linux.log" "$RUNNER_TEMP/smoke.log" >/dev/null 2>&1 || true
+          fi
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout source
+        shell: bash
+        env:
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+          SRC_DEPLOY_KEY: ${{ secrets.SRC_DEPLOY_KEY }}
+          TARGET_REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/checkout.log"
+          if ! {
+            mkdir -p "$HOME/.ssh" &&
+            printf '%s\n' "$SRC_DEPLOY_KEY" > "$HOME/.ssh/zm_ci_key" &&
+            chmod 600 "$HOME/.ssh/zm_ci_key" &&
+            ssh-keyscan github.com >> "$HOME/.ssh/known_hosts" 2>/dev/null &&
+            export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/zm_ci_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" &&
+            git init -q . &&
+            git remote add origin "git@github.com:${SRC_REPO}.git" &&
+            git fetch -q --depth 1 origin "$TARGET_REF" &&
+            git checkout -q FETCH_HEAD &&
+            git submodule update --init --recursive
+          } >"$LOG" 2>&1; then
+            rm -f "$HOME/.ssh/zm_ci_key"
+            echo "Checkout failed."
+            exit 1
+          fi
+          rm -f "$HOME/.ssh/zm_ci_key"
+          echo "Checkout done."
+      - name: Run smoke
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/smoke.log"
+          if bash .ci/smoke.sh android >"$LOG" 2>&1; then
+            echo "Android smoke succeeded."
+          else
+            echo "Android smoke failed."
+            exit 1
+          fi
+      - name: Archive log
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.STAGING_TOKEN }}
+          STAGING_REPO: ${{ secrets.STAGING_REPO }}
+        run: |
+          set -euo pipefail
+          if [ -f .ci/upload-log.sh ] && [ -s "$RUNNER_TEMP/smoke.log" ]; then
+            bash .ci/upload-log.sh "$STAGING_REPO" "smoke-android.log" "$RUNNER_TEMP/smoke.log" >/dev/null 2>&1 || true
+          fi
+          if [ -f .ci/upload-log.sh ] && [ -s "$RUNNER_TEMP/android-home.png" ]; then
+            bash .ci/upload-log.sh "$STAGING_REPO" "smoke-android-home.png" "$RUNNER_TEMP/android-home.png" >/dev/null 2>&1 || true
+          fi
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - name: Checkout source
+        shell: bash
+        env:
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+          SRC_DEPLOY_KEY: ${{ secrets.SRC_DEPLOY_KEY }}
+          TARGET_REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          LOG="$(cygpath -u "$RUNNER_TEMP")/checkout.log"
+          if ! {
+            mkdir -p "$HOME/.ssh" &&
+            printf '%s\n' "$SRC_DEPLOY_KEY" > "$HOME/.ssh/zm_ci_key" &&
+            chmod 600 "$HOME/.ssh/zm_ci_key" &&
+            ssh-keyscan github.com >> "$HOME/.ssh/known_hosts" 2>/dev/null &&
+            export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/zm_ci_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" &&
+            git init -q . &&
+            git remote add origin "git@github.com:${SRC_REPO}.git" &&
+            git fetch -q --depth 1 origin "$TARGET_REF" &&
+            git checkout -q FETCH_HEAD &&
+            git submodule update --init --recursive
+          } >"$LOG" 2>&1; then
+            rm -f "$HOME/.ssh/zm_ci_key"
+            echo "Checkout failed."
+            exit 1
+          fi
+          rm -f "$HOME/.ssh/zm_ci_key"
+          echo "Checkout done."
+      - name: Run smoke
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          LOG="$(cygpath -u "$RUNNER_TEMP")/smoke.log"
+          if bash .ci/smoke.sh windows >"$LOG" 2>&1; then
+            echo "Windows smoke succeeded."
+          else
+            echo "Windows smoke failed."
+            exit 1
+          fi
+      - name: Archive log
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.STAGING_TOKEN }}
+          STAGING_REPO: ${{ secrets.STAGING_REPO }}
+        run: |
+          set -euo pipefail
+          LOG="$(cygpath -u "$RUNNER_TEMP")/smoke.log"
+          if [ -f .ci/upload-log.sh ] && [ -s "$LOG" ]; then
+            bash .ci/upload-log.sh "$STAGING_REPO" "smoke-windows.log" "$LOG" >/dev/null 2>&1 || true
+          fi
+
+  macos-arm64:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Checkout source
+        shell: bash
+        env:
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+          SRC_DEPLOY_KEY: ${{ secrets.SRC_DEPLOY_KEY }}
+          TARGET_REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/checkout.log"
+          if ! {
+            mkdir -p "$HOME/.ssh" &&
+            printf '%s\n' "$SRC_DEPLOY_KEY" > "$HOME/.ssh/zm_ci_key" &&
+            chmod 600 "$HOME/.ssh/zm_ci_key" &&
+            ssh-keyscan github.com >> "$HOME/.ssh/known_hosts" 2>/dev/null &&
+            export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/zm_ci_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" &&
+            git init -q . &&
+            git remote add origin "git@github.com:${SRC_REPO}.git" &&
+            git fetch -q --depth 1 origin "$TARGET_REF" &&
+            git checkout -q FETCH_HEAD &&
+            git submodule update --init --recursive
+          } >"$LOG" 2>&1; then
+            rm -f "$HOME/.ssh/zm_ci_key"
+            echo "Checkout failed."
+            exit 1
+          fi
+          rm -f "$HOME/.ssh/zm_ci_key"
+          echo "Checkout done."
+      - name: Run smoke
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/smoke.log"
+          if bash .ci/smoke.sh macos-arm64 >"$LOG" 2>&1; then
+            echo "macOS arm64 smoke succeeded."
+          else
+            echo "macOS arm64 smoke failed."
+            exit 1
+          fi
+      - name: Archive log
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.STAGING_TOKEN }}
+          STAGING_REPO: ${{ secrets.STAGING_REPO }}
+        run: |
+          set -euo pipefail
+          if [ -f .ci/upload-log.sh ] && [ -s "$RUNNER_TEMP/smoke.log" ]; then
+            bash .ci/upload-log.sh "$STAGING_REPO" "smoke-macos-arm64.log" "$RUNNER_TEMP/smoke.log" >/dev/null 2>&1 || true
+          fi
+
+  macos-x64:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - name: Checkout source
+        shell: bash
+        env:
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+          SRC_DEPLOY_KEY: ${{ secrets.SRC_DEPLOY_KEY }}
+          TARGET_REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/checkout.log"
+          if ! {
+            mkdir -p "$HOME/.ssh" &&
+            printf '%s\n' "$SRC_DEPLOY_KEY" > "$HOME/.ssh/zm_ci_key" &&
+            chmod 600 "$HOME/.ssh/zm_ci_key" &&
+            ssh-keyscan github.com >> "$HOME/.ssh/known_hosts" 2>/dev/null &&
+            export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/zm_ci_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" &&
+            git init -q . &&
+            git remote add origin "git@github.com:${SRC_REPO}.git" &&
+            git fetch -q --depth 1 origin "$TARGET_REF" &&
+            git checkout -q FETCH_HEAD &&
+            git submodule update --init --recursive
+          } >"$LOG" 2>&1; then
+            rm -f "$HOME/.ssh/zm_ci_key"
+            echo "Checkout failed."
+            exit 1
+          fi
+          rm -f "$HOME/.ssh/zm_ci_key"
+          echo "Checkout done."
+      - name: Run smoke
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/smoke.log"
+          if bash .ci/smoke.sh macos-x64 >"$LOG" 2>&1; then
+            echo "macOS x64 smoke succeeded."
+          else
+            echo "macOS x64 smoke failed."
+            exit 1
+          fi
+      - name: Archive log
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.STAGING_TOKEN }}
+          STAGING_REPO: ${{ secrets.STAGING_REPO }}
+        run: |
+          set -euo pipefail
+          if [ -f .ci/upload-log.sh ] && [ -s "$RUNNER_TEMP/smoke.log" ]; then
+            bash .ci/upload-log.sh "$STAGING_REPO" "smoke-macos-x64.log" "$RUNNER_TEMP/smoke.log" >/dev/null 2>&1 || true
+          fi
+
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout source
+        shell: bash
+        env:
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+          SRC_DEPLOY_KEY: ${{ secrets.SRC_DEPLOY_KEY }}
+          TARGET_REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/checkout.log"
+          if ! {
+            mkdir -p "$HOME/.ssh" &&
+            printf '%s\n' "$SRC_DEPLOY_KEY" > "$HOME/.ssh/zm_ci_key" &&
+            chmod 600 "$HOME/.ssh/zm_ci_key" &&
+            ssh-keyscan github.com >> "$HOME/.ssh/known_hosts" 2>/dev/null &&
+            export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/zm_ci_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" &&
+            git init -q . &&
+            git remote add origin "git@github.com:${SRC_REPO}.git" &&
+            git fetch -q --depth 1 origin "$TARGET_REF" &&
+            git checkout -q FETCH_HEAD &&
+            git submodule update --init --recursive
+          } >"$LOG" 2>&1; then
+            rm -f "$HOME/.ssh/zm_ci_key"
+            echo "Checkout failed."
+            exit 1
+          fi
+          rm -f "$HOME/.ssh/zm_ci_key"
+          echo "Checkout done."
+      - name: Run smoke
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/smoke.log"
+          if bash .ci/smoke.sh ios >"$LOG" 2>&1; then
+            echo "iOS smoke succeeded."
+          else
+            echo "iOS smoke failed."
+            exit 1
+          fi
+      - name: Archive log
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.STAGING_TOKEN }}
+          STAGING_REPO: ${{ secrets.STAGING_REPO }}
+        run: |
+          set -euo pipefail
+          if [ -f .ci/upload-log.sh ] && [ -s "$RUNNER_TEMP/smoke.log" ]; then
+            bash .ci/upload-log.sh "$STAGING_REPO" "smoke-ios.log" "$RUNNER_TEMP/smoke.log" >/dev/null 2>&1 || true
+          fi
