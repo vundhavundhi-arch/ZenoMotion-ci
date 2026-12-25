@@ -472,7 +472,7 @@ jobs:
           set -euo pipefail
           [ -f .ci/upload-log.sh ] || exit 0
           RT="$RUNNER_TEMP"
-          for pair in "roto-runtime.log:roto-runtime.log" "roto-mcp.log:roto-mcp.log" "roto-logcat.txt:roto-logcat.txt" "roto-emulator.log:roto-emulator.log" "roto-install.log:roto-install.log" "roto-failure-logcat.txt:roto-failure-logcat.txt" "roto-editor.png:roto-editor.png" "roto-brush.png:roto-brush.png" "roto-ui.xml:roto-ui.xml"; do
+          for pair in "roto-runtime.log:roto-runtime.log" "roto-mcp.log:roto-mcp.log" "roto-logcat.txt:roto-logcat.txt" "roto-emulator.log:roto-emulator.log" "roto-install.log:roto-install.log" "roto-failure-logcat.txt:roto-failure-logcat.txt" "roto-ui.xml:roto-ui.xml"; do
             SRC="${pair%%:*}"; NAME="${pair##*:}"
             [ -s "$RT/$SRC" ] || continue
             OUT="$RT/roto-archive-$NAME"
